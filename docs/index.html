@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>cra-seal-2027-lite — EU Cyber Resilience Act (EU) 2024/2847 SBOM & Art. 14 SLA Sealer</title>
+  <meta name="description" content="Pure-stdlib EU CRA (EU) 2024/2847 CycloneDX/SPDX SBOM Merkle sealer, LIVE Sept 11 2026 Art. 14 24h/72h/14d ENISA SLA clock, KEV blocker, and Dec 11 2027 Annex V EU DoC bilateral Ed25519 sealer (EUR 15M / 2.5% turnover)." />
+  <style>
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:#060911; color:#e8eef7; line-height:1.6; }
+    .wrap { max-width:960px; margin:0 auto; padding:32px 20px; }
+    .badge { display:inline-block; padding:4px 10px; border-radius:999px; background:rgba(56,189,248,.14); border:1px solid rgba(56,189,248,.4); color:#38bdf8; font-size:12px; font-weight:600; }
+    h1 { margin:12px 0 8px; font-size:28px; }
+    .card { background:#101827; border:1px solid #1d2b42; border-radius:12px; padding:20px; margin-top:20px; }
+    pre { background:#070b14; padding:14px; border-radius:8px; overflow:auto; border:1px solid #1d2b42; color:#93c5fd; }
+    button { background:#10b981; color:#04130d; border:none; border-radius:8px; padding:10px 16px; font-weight:700; cursor:pointer; margin-right:8px; }
+    button.warn { background:#f59e0b; }
+    a { color:#38bdf8; }
+    #out { white-space:pre-wrap; font-family:ui-monospace,Menlo,monospace; font-size:13px; margin-top:14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">EU CRA 2024/2847 · ART. 14 LIVE + DEC 11, 2027 CE · EUR 15M / 2.5% FINES</span>
+    <h1>cra-seal-2027-lite — EU Cyber Resilience Act (EU) 2024/2847 SBOM & Art. 14 SLA Sealer</h1>
+    <p>Pure-stdlib EU CRA (EU) 2024/2847 CycloneDX/SPDX SBOM Merkle sealer, LIVE Sept 11 2026 Art. 14 24h/72h/14d ENISA SLA clock, KEV blocker, and Dec 11 2027 Annex V EU DoC bilateral Ed25519 sealer (EUR 15M / 2.5% turnover).</p>
+    <p><a href="https://pjrpjr.github.io/">← Sovereign Proof Hub</a> · <a href="https://github.com/pjrpjr/cra-seal-2027-lite">GitHub Repo (MIT)</a> · <a href="https://github.com/pjrpjr/sovereign-verify-mcp">10-Tool MCP Server</a></p>
+    <div class="card">
+      <h2>Instant CLI &amp; Homebrew</h2>
+      <pre>uvx --from git+https://github.com/pjrpjr/cra-seal-2027-lite cra-seal
+brew tap pjrpjr/sovereign &amp;&amp; brew install cra-seal-2027-lite</pre>
+    </div>
+    <div class="card">
+      <h2>Interactive Offline Pre-Flight Simulator (Zero-CDN, 100% Local Browser)</h2>
+      <button onclick="runSim(false)">Run PASS Scenario</button>
+      <button class="warn" onclick="runSim(true)">Run Statutory BLOCKER Scenario</button>
+      <pre id="out">Click a button above to evaluate locally in-browser.</pre>
+    </div>
+  </div>
+  <script>
+function runSim(fail){
+  const earlyWarningHours = fail ? 32.0 : 10.5;
+  const unpatchedKev = fail ? 1 : 0;
+  const pass = earlyWarningHours <= 24.0 && unpatchedKev === 0;
+  document.getElementById("out").textContent = JSON.stringify({
+    regulation: "Regulation (EU) 2024/2847 (Cyber Resilience Act)",
+    product_class: "IMPORTANT_CLASS_I",
+    support_period_months: 72,
+    sbom_format: "CycloneDX/1.5",
+    art14_early_warning_hours: earlyWarningHours,
+    art14_sla_pass: earlyWarningHours <= 24.0,
+    unpatched_kev_count: unpatchedKev,
+    tier1_max_fine_eur: 15000000,
+    verdict: pass ? "PASS_EU_CRA_SBOM_DOC_SEALED" : "BLOCK_EU_CRA_NONCOMPLIANT"
+  }, null, 2);
+}
+</script>
+</body>
+</html>

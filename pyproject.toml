@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cra-seal-2027-lite"
+version = "0.1.0"
+description = "Pure-stdlib EU CRA (EU) 2024/2847 CycloneDX/SPDX SBOM Merkle sealer, LIVE Sept 11 2026 Art. 14 24h/72h/14d ENISA SLA clock, KEV blocker, and Dec 11 2027 Annex V EU DoC bilateral Ed25519 sealer (EUR 15M / 2.5% turnover)."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+cra-seal = "adapters.eu_cra_sbom_seal.cra_seal:main"
+
+[tool.setuptools.packages.find]
+include = ["sovereign_core*", "adapters*"]

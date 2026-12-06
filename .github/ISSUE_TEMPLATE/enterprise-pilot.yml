@@ -1,0 +1,18 @@
+name: Enterprise Readiness Pilot (cra-seal-2027-lite)
+description: Request a fixed-fee air-gapped compliance readiness integration
+labels: ["enterprise-pilot"]
+body:
+  - type: input
+    id: org
+    attributes:
+      label: Organization & Jurisdiction
+      placeholder: e.g. EU Industrial Importer / Manufacturer
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Target Deadline & Volume
+      placeholder: Describe shipment/product volume and target audit date
+    validations:
+      required: true
