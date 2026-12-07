@@ -18,7 +18,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from sovereign_core.attest import (
     DEFAULT_KEY_DIR,
@@ -33,6 +33,28 @@ COSIGN_SCHEMA = "sovereign.cosign.v1"
 RFC3161_SCHEMA = "rfc3161.tsq.v1"
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _ROLE_SAFE_RE = re.compile(r"[^a-z0-9_-]+")
+_ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
+
+
+def _extract_ed25519_raw_pubkey(pub_key_pem: Any) -> bytes | None:
+    """Validate an Ed25519 SPKI PEM public key and return its canonical 32-byte raw key."""
+    if not isinstance(pub_key_pem, str):
+        return None
+    lines = [line.strip() for line in pub_key_pem.strip().splitlines() if line.strip()]
+    if len(lines) < 3:
+        return None
+    if lines[0] != "-----BEGIN PUBLIC KEY-----" or lines[-1] != "-----END PUBLIC KEY-----":
+        return None
+    body_lines = lines[1:-1]
+    if any("-----" in line for line in body_lines):
+        return None
+    try:
+        der = base64.b64decode("".join(body_lines), validate=True)
+    except Exception:
+        return None
+    if len(der) != 44 or der[:12] != _ED25519_SPKI_PREFIX:
+        return None
+    return der[12:]
 
 
 def sanitize_role(role: str) -> str:
@@ -149,10 +171,16 @@ def sign_bytes_ed25519(data: bytes, priv_key_path: Path) -> str:
 
 def verify_bytes_ed25519(data: bytes, signature_b64: str, pub_key_pem: str) -> tuple[bool, str]:
     """Verify an Ed25519 base64 signature against raw bytes and PEM public key."""
+    if not isinstance(signature_b64, str) or not isinstance(pub_key_pem, str):
+        return False, "invalid_signature_input"
     try:
         sig_bytes = base64.b64decode(signature_b64, validate=True)
     except Exception:
         return False, "invalid_signature_base64"
+    if len(sig_bytes) != 64:
+        return False, "invalid_signature_length"
+    if _extract_ed25519_raw_pubkey(pub_key_pem) is None:
+        return False, "invalid_ed25519_public_key"
 
     with tempfile.TemporaryDirectory(prefix="sov_covrfy_") as td:
         pub_path = Path(td) / "pub.pem"
@@ -290,6 +318,14 @@ def verify_rfc3161_anchor(
     ca_file: Path | None = None,
 ) -> tuple[bool, str]:
     """Offline verify an RFC 3161 TSQ anchor (and optional TSR when CAfile is supplied)."""
+    if not isinstance(anchor, Mapping):
+        return False, "rfc3161_invalid_anchor_type"
+    if not isinstance(expected_digest_hex, str):
+        return False, "rfc3161_invalid_expected_digest"
+    norm_expected = expected_digest_hex.strip().lower()
+    if not _HEX64_RE.match(norm_expected):
+        return False, "rfc3161_invalid_expected_digest"
+
     required = (
         "schema",
         "hash_algorithm",
@@ -304,12 +340,17 @@ def verify_rfc3161_anchor(
     if anchor["schema"] != RFC3161_SCHEMA:
         return False, "rfc3161_unsupported_schema"
 
-    norm_expected = expected_digest_hex.strip().lower()
+    if str(anchor["hash_algorithm"]).strip().lower() != "sha256":
+        return False, f"rfc3161_unexpected_alg:{anchor['hash_algorithm']}"
+
     if str(anchor["message_imprint_sha256"]).lower() != norm_expected:
         return False, "rfc3161_digest_mismatch"
 
+    if not isinstance(anchor["tsq_der_b64"], str) or not isinstance(anchor["tsq_sha256"], str):
+        return False, "rfc3161_invalid_tsq_type"
+
     try:
-        tsq_bytes = base64.b64decode(str(anchor["tsq_der_b64"]), validate=True)
+        tsq_bytes = base64.b64decode(anchor["tsq_der_b64"], validate=True)
     except Exception:
         return False, "rfc3161_invalid_tsq_base64"
 
@@ -337,11 +378,17 @@ def verify_rfc3161_anchor(
             return False, "rfc3161_tsq_imprint_mismatch"
 
         tsr_b64 = anchor.get("tsr_der_b64")
-        if tsr_b64 and ca_file is not None:
+        if ca_file is not None:
+            if not tsr_b64:
+                return False, "rfc3161_missing_tsr"
+            if not isinstance(tsr_b64, str):
+                return False, "rfc3161_invalid_tsr_base64"
             try:
-                tsr_bytes = base64.b64decode(str(tsr_b64), validate=True)
+                tsr_bytes = base64.b64decode(tsr_b64, validate=True)
             except Exception:
                 return False, "rfc3161_invalid_tsr_base64"
+            if anchor.get("tsr_sha256") is not None and sha256_hex(tsr_bytes) != anchor.get("tsr_sha256"):
+                return False, "rfc3161_tsr_sha256_mismatch"
             tsr_path = Path(td) / "response.tsr"
             tsr_path.write_bytes(tsr_bytes)
             verify_proc = subprocess.run(
@@ -458,6 +505,9 @@ def initiate_cosign(
 
 
 def _verify_primary_section(cert: dict[str, Any]) -> tuple[bool, str]:
+    if not isinstance(cert, Mapping):
+        return False, "invalid_cert_type"
+
     required_top = (
         "schema",
         "cert_id",
@@ -478,9 +528,16 @@ def _verify_primary_section(cert: dict[str, Any]) -> tuple[bool, str]:
     if cert["schema"] != COSIGN_SCHEMA:
         return False, "unsupported_cosign_schema"
 
+    if not isinstance(cert["payload"], Mapping):
+        return False, "invalid_payload_type"
+
     recomputed_payload = sha256_hex(canonical_json(cert["payload"]))
     if recomputed_payload != cert["payload_sha256"]:
         return False, "payload_sha256_mismatch"
+
+    expected_cert_id = f"{str(cert['adapter']).upper()}-{recomputed_payload[:12].upper()}"
+    if cert["cert_id"] != expected_cert_id:
+        return False, "cert_id_mismatch"
 
     ok_tsa, reason_tsa = verify_rfc3161_anchor(cert["rfc3161_tsa"], recomputed_payload)
     if not ok_tsa:
@@ -493,7 +550,10 @@ def _verify_primary_section(cert: dict[str, Any]) -> tuple[bool, str]:
         if k not in primary:
             return False, f"primary_missing_field:{k}"
 
-    p_pub = str(primary["pub_key_pem"])
+    if not isinstance(primary["pub_key_pem"], str) or _extract_ed25519_raw_pubkey(primary["pub_key_pem"]) is None:
+        return False, "primary_invalid_ed25519_public_key"
+
+    p_pub = primary["pub_key_pem"]
     if sha256_hex(p_pub.encode("utf-8"))[:16] != primary["key_fingerprint"]:
         return False, "primary_key_fingerprint_mismatch"
 
@@ -501,7 +561,10 @@ def _verify_primary_section(cert: dict[str, Any]) -> tuple[bool, str]:
     if sha256_hex(p_env) != primary["envelope_sha256"]:
         return False, "primary_envelope_sha256_mismatch"
 
-    ok_sig, reason_sig = verify_bytes_ed25519(p_env, str(primary["signature_b64"]), p_pub)
+    if not isinstance(primary["signature_b64"], str):
+        return False, "primary_invalid_signature_input"
+
+    ok_sig, reason_sig = verify_bytes_ed25519(p_env, primary["signature_b64"], p_pub)
     if not ok_sig:
         return False, f"primary_{reason_sig}"
     return True, "PRIMARY_VERIFIED"
@@ -526,7 +589,12 @@ def countersign_attestation(
         )
 
     priv, pub, fp = ensure_named_ed25519_keypair(counterparty_key_dir, cp_role)
-    if require_distinct_keys and fp == pending_cert["primary"]["key_fingerprint"]:
+    cp_pem_text = pub.read_text(encoding="utf-8")
+    p_raw = _extract_ed25519_raw_pubkey(pending_cert["primary"]["pub_key_pem"])
+    cp_raw = _extract_ed25519_raw_pubkey(cp_pem_text)
+    if require_distinct_keys and (
+        fp == pending_cert["primary"]["key_fingerprint"] or (p_raw is not None and p_raw == cp_raw)
+    ):
         raise ValueError("same_key_self_cosign_forbidden: counterparty key must differ from primary key")
 
     cert = json.loads(json.dumps(pending_cert))
@@ -534,7 +602,7 @@ def countersign_attestation(
     cert["counterparty"] = {
         "role": cp_role,
         "key_fingerprint": fp,
-        "pub_key_pem": pub.read_text(encoding="utf-8"),
+        "pub_key_pem": cp_pem_text,
         "signed_at": signed_at,
     }
     cp_env = _counterparty_envelope_bytes(cert)
@@ -615,18 +683,30 @@ def verify_cosigned_attestation(
         if cert["primary"]["role"] != exp_p or cp["role"] != exp_cp:
             return False, "expected_roles_mismatch"
 
-    cp_pub = str(cp["pub_key_pem"])
+    if not isinstance(cp["pub_key_pem"], str):
+        return False, "counterparty_invalid_ed25519_public_key"
+    cp_pub = cp["pub_key_pem"]
+    cp_raw = _extract_ed25519_raw_pubkey(cp_pub)
+    if cp_raw is None:
+        return False, "counterparty_invalid_ed25519_public_key"
+
     if sha256_hex(cp_pub.encode("utf-8"))[:16] != cp["key_fingerprint"]:
         return False, "counterparty_key_fingerprint_mismatch"
 
-    if require_distinct_keys and cp["key_fingerprint"] == cert["primary"]["key_fingerprint"]:
+    p_raw = _extract_ed25519_raw_pubkey(cert["primary"]["pub_key_pem"])
+    if require_distinct_keys and (
+        cp["key_fingerprint"] == cert["primary"]["key_fingerprint"] or cp_raw == p_raw
+    ):
         return False, "same_key_self_cosign_forbidden"
 
     cp_env = _counterparty_envelope_bytes(cert)
     if sha256_hex(cp_env) != cp["envelope_sha256"]:
         return False, "counterparty_envelope_sha256_mismatch"
 
-    ok_sig, reason_sig = verify_bytes_ed25519(cp_env, str(cp["signature_b64"]), cp_pub)
+    if not isinstance(cp["signature_b64"], str):
+        return False, "counterparty_invalid_signature_input"
+
+    ok_sig, reason_sig = verify_bytes_ed25519(cp_env, cp["signature_b64"], cp_pub)
     if not ok_sig:
         return False, f"counterparty_{reason_sig}"
 
@@ -635,6 +715,8 @@ def verify_cosigned_attestation(
 
 def verify_any_attestation(cert: dict[str, Any]) -> tuple[bool, str]:
     """Dispatch verification seamlessly across `sovereign.cosign.v1` and `sovereign.attest.v1`."""
+    if not isinstance(cert, Mapping):
+        return False, "invalid_cert_type"
     schema = cert.get("schema")
     if schema == COSIGN_SCHEMA:
         return verify_cosigned_attestation(cert)
