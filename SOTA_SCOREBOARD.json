@@ -1,0 +1,22 @@
+{
+  "mission_id": "MAINLINE-M14-CRA-SEAL-2027",
+  "repo_url": "https://github.com/pjrpjr/cra-seal-2027-lite.git",
+  "updated_utc": "2026-12-07T06:32:09Z",
+  "model": "gemini-pro-orchestrator-neon",
+  "tests_passed": 17,
+  "tests_total": 17,
+  "external_receipts_sha256": "374ea8d306b8bc4bec05dc2623b8f42c72a83ab2c053644a39419d114a17356b",
+  "measured_metrics": {
+    "unittest_passed": 17,
+    "unittest_total": 17,
+    "unittest_duration_s": 1.563,
+    "pytest_passed": 17,
+    "pytest_total": 17,
+    "adversarial_package_fuzz_cases": 250,
+    "adversarial_certificate_fuzz_cases": 60,
+    "external_pip_dependencies": 0,
+    "cli_seal_verify_roundtrip": "PASS_EU_CRA_SBOM_DOC_SEALED"
+  },
+  "verdict": "PASS_VERIFIED",
+  "next_wave_action": "Add live RFC 3161 TSA .tsr integration fixture with local OpenSSL TSA test CA and verify CycloneDX 1.6 component hashes (SHA-256/SHA-512) when present."
+}
